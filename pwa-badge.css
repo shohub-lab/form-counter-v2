@@ -1,0 +1,12 @@
+.build-badge {
+  position: fixed;
+  inset: auto .35rem max(.2rem, env(safe-area-inset-bottom)) auto;
+  z-index: 5;
+  margin: 0;
+  padding: .12rem .35rem;
+  border-radius: .25rem;
+  color: #f5cd50;
+  background: #141722;
+  font: 600 .67rem/1.35 system-ui, sans-serif;
+  pointer-events: none;
+}

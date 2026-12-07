@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FORM COUNTER</title>
+  <meta name="theme-color" content="#141722">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="stylesheet" href="./pwa-badge.css">
+  <script type="module" src="./pwa-bootstrap.mjs"></script>
+  <link rel="stylesheet" href="./ui.css">
+</head>
+<body>
+  <main id="app" data-screen="counter">
+    <div class="scene" aria-hidden="true"><div class="rings"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+    <header class="frame" id="frame">
+      <button id="show-counter" type="button" aria-label="COUNTERに戻る" hidden>←</button>
+      <h1 id="screen-title" tabindex="-1">COUNTER</h1>
+      <span id="depth" class="diamonds" data-depth="1" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+    </header>
+    <p class="build-badge">本番 2026.12.08-prod.1 <span id="offline-status" role="status">オフライン準備未確認</span></p>
+    <nav id="main-nav" aria-label="画面">
+      <button type="button" id="show-config">CONFIG</button>
+      <button type="button" id="show-record">RECORD <span>・CSV</span></button>
+      <button type="button" id="show-report">REPORT</button>
+    </nav>
+    <section id="counter-view" aria-label="カウンター">
+    <p class="date"><time id="day"></time>（日本時間）</p>
+    <div class="summary">
+      <p>合計件数 <strong id="total">—</strong></p>
+      <p class="rate"><span>成功率 <strong id="rate">—</strong></span><span class="gauge" id="gauge" aria-hidden="true"></span></p>
+      <meter id="ratio" min="0" max="100" value="0" aria-label="送信完了の割合"></meter>
+      <span class="ratio-track" aria-hidden="true"><span id="ratio-fill"></span></span>
+    </div>
+    <p class="notice">営業禁止の記載を必ず確認！<br>営業禁止の場合は送信しない</p>
+    <div class="cards">
+      <div>
+        <button type="button" class="count sent" id="sent-up" disabled><span class="count-face"><span class="count-label">送信完了</span><strong id="sent">—</strong><span class="count-hint" aria-hidden="true">TAP TO COUNT</span></span></button>
+        <button type="button" class="subtract" id="sent-down" disabled aria-label="送信完了を1件減らす">− 1件</button>
+      </div>
+      <div>
+        <button type="button" class="count failed" id="failed-up" disabled><span class="count-face"><span class="count-label">送信不可</span><strong id="failed">—</strong><span class="count-hint" aria-hidden="true">TAP TO COUNT</span></span></button>
+        <button type="button" class="subtract" id="failed-down" disabled aria-label="送信不可を1件減らす">− 1件</button>
+      </div>
+    </div>
+    <section class="save" aria-label="保存状態">
+      <p id="saved"></p>
+      <p id="status" role="status" aria-live="polite">保存環境を確認しています。</p>
+      <ul id="preview" hidden></ul>
+      <div class="actions">
+        <button type="button" id="initialize" hidden>新規に記録を始める</button>
+        <button type="button" id="retry" hidden>保存を再試行</button>
+        <button type="button" id="review" hidden>競合内容を確認</button>
+        <button type="button" id="approve" hidden>確認した内容で保存</button>
+      </div>
+    </section>
+    </section>
+    <section id="record-view" class="panel" aria-label="実績" hidden>
+      <p><label>表示期間 <select id="record-period">
+        <option value="recent">直近7回の業務実績</option>
+        <option value="month">月間実績</option>
+      </select></label></p>
+      <p id="record-month-row" hidden><label>年・月 <input id="record-month" type="month" placeholder="YYYY-MM"></label></p>
+      <p id="record-totals"></p>
+      <ul id="record-bars" aria-label="日別実績"></ul>
+      <p id="record-detail"></p>
+      <form id="record-edit">
+        <p><label>修正する過去の日付 <select id="edit-day"><option value="">選択してください</option></select></label></p>
+        <p id="edit-baseline"></p>
+        <p><label>送信完了 <input id="edit-sent" inputmode="numeric"></label></p>
+        <p><label>送信不可 <input id="edit-failed" inputmode="numeric"></label></p>
+        <button type="submit" id="edit-save" disabled>修正を保存</button>
+        <button type="button" id="edit-review" hidden>最新の保存値を確認</button>
+      </form>
+      <p id="record-pending"></p>
+      <button type="button" id="record-export" disabled>記録をCSVで保存</button>
+      <p id="record-status" role="status"></p>
+    </section>
+    <section id="report-view" class="panel" aria-label="Slack報告文" hidden>
+      <p><label>案件名（敬称なし） <input id="report-name" type="text" autocomplete="off"></label></p>
+      <p><span id="report-date"></span>（日本時間）</p>
+      <p><label>保存済み件数の報告文<br><textarea id="report-preview" rows="4" readonly></textarea></label></p>
+      <button type="button" id="report-refresh">最新の件数を読み込む</button>
+      <button type="button" id="report-copy" disabled>報告文をコピー</button>
+      <p id="report-status" role="status"></p>
+    </section>
+    <section id="config-view" class="panel" aria-label="設定" hidden>
+      <form id="config-form">
+        <fieldset>
+          <legend>表示</legend>
+          <label>数値フォント <select id="config-numberFont">
+            <option value="orbitron">Orbitron</option><option value="noto">Noto Sans JP</option><option value="system">システム等幅</option>
+          </select></label>
+          <label>ボタンと数値の配色 <select id="config-palette">
+            <option value="standard">標準</option><option value="contrast">高コントラスト</option>
+          </select></label>
+          <label><input id="config-rings" type="checkbox"> リング背景</label>
+        </fieldset>
+        <fieldset>
+          <legend>演出</legend>
+          <label><input id="config-motion" type="checkbox"> アニメーション</label>
+          <label>演出速度 <select id="config-speed">
+            <option value="0.5">0.5倍</option><option value="0.75">0.75倍</option><option value="1">1倍</option><option value="1.5">1.5倍</option>
+          </select></label>
+          <label><input id="config-glow" type="checkbox"> 発光演出</label>
+          <label><input id="config-feedback" type="checkbox"> 加算フィードバック</label>
+          <label><input id="config-ripple" type="checkbox"> 波紋演出</label>
+          <label><input id="config-transition" type="checkbox"> 画面遷移演出</label>
+        </fieldset>
+        <fieldset>
+          <legend>サウンド</legend>
+          <label><input id="config-sound" type="checkbox"> サウンド</label>
+          <label>音量 <output id="config-volume-value" for="config-volume"></output>
+            <input id="config-volume" type="range" min="0" max="100" step="1">
+          </label>
+          <label>試聴する音 <select id="config-sound-kind">
+            <option value="up">COUNT UP</option><option value="down">COUNT DOWN</option>
+            <option value="decision">DECISION</option><option value="return">RETURN</option>
+            <option value="mission">MISSION LOG</option>
+          </select></label>
+          <button type="button" id="config-sound-preview" disabled>試聴</button>
+          <p id="config-sound-status" role="status"></p>
+        </fieldset>
+        <button type="submit" id="config-save" disabled>設定を保存</button>
+        <button type="button" id="config-reset" disabled>初期値に戻す</button>
+        <button type="button" id="config-reload" hidden>最新の設定を読み込む</button>
+        <p id="config-status" role="status"></p>
+      </form>
+    </section>
+    <section aria-label="ミッションログ">
+      <ul id="mission-log" aria-live="polite"></ul>
+    </section>
+  </main>
+  <script type="module" src="./counter-page.mjs"></script>
+</body>
+</html>
