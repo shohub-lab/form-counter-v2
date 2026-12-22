@@ -1,4 +1,4 @@
-const build = '2026.12.22-prod.1';
+const build = '2026.12.22-prod.2';
 const status = document.querySelector('#offline-status');
 
 async function checkOfflineReady() {

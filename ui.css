@@ -264,6 +264,40 @@ button:disabled { opacity: .63; cursor: default; }
 #app[data-screen="report"] { padding-block-end: calc(max(.75rem, env(safe-area-inset-bottom)) + 2rem); }
 #report-view button { scroll-margin-block-end: calc(env(safe-area-inset-bottom) + 2rem); }
 
+/* Small, initially collapsed release note; it does not alter app state. */
+.release-note {
+  display: none;
+  margin: 1.1rem auto .65rem;
+  max-inline-size: 42rem;
+  color: var(--ink);
+  font-size: clamp(.72rem, 2.5vw, .84rem);
+}
+#app[data-screen="counter"] .release-note { display: block; }
+.release-note summary {
+  display: list-item;
+  list-style-position: inside;
+  cursor: pointer;
+  padding: .3rem .55rem;
+  border: 1px solid color-mix(in srgb, var(--ink) 42%, transparent);
+  border-radius: .45rem;
+  background: color-mix(in srgb, var(--panel, #fff) 68%, transparent);
+  font-weight: 700;
+}
+.release-note summary:focus-visible { outline: 3px solid #1d6fb8; outline-offset: 2px; }
+.release-note-body {
+  margin-top: .35rem;
+  padding: .55rem .7rem;
+  border-inline-start: 3px solid color-mix(in srgb, var(--ink) 48%, transparent);
+  background: color-mix(in srgb, var(--panel, #fff) 52%, transparent);
+}
+.release-note-body p { margin: .18rem 0; }
+#app[data-palette="contrast"] .release-note summary,
+#app[data-palette="contrast"] .release-note-body {
+  color: #102438;
+  background: #fff;
+  border-color: #334f69;
+}
+
 @property --metallic-sweep { syntax: "<percentage>"; inherits: false; initial-value: -115%; }
 @property --metallic-sparkle { syntax: "<percentage>"; inherits: false; initial-value: 0%; }
 @property --metallic-strength { syntax: "<percentage>"; inherits: false; initial-value: 100%; }
