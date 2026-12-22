@@ -1,5 +1,5 @@
 export const defaults = Object.freeze({
-  numberFont: 'orbitron', palette: 'standard', speed: '0.5',
+  numberFont: 'orbitron', palette: 'standard', speed: '0.5', countStyle: 'classic',
   motion: true, rings: true, glow: true, feedback: true, ripple: true, transition: true,
   sound: false, volume: 30,
 });
@@ -7,6 +7,7 @@ const options = {
   numberFont: ['orbitron', 'noto', 'system'],
   palette: ['standard', 'contrast'],
   speed: ['0.5', '0.75', '1', '1.5'],
+  countStyle: ['classic', 'standard', 'metallic'],
 };
 
 export function validSetting(key, value) {

@@ -1,5 +1,10 @@
+import { analyzeReportTemplate } from './report-template.mjs';
+
 export const RECORDS_KEY = 'form-counter-pwa-prod-v1';
 export const SETTINGS_KEY = 'form-counter-pwa-prod-settings-v2';
+
+export const REPORT_TEMPLATE_KEY = 'form-counter-pwa-prod-report-template-v1';
+const REPORT_TEMPLATE_VERSION = 1;
 
 export class StorageError extends Error {
   constructor(code, message, cause) {
@@ -41,10 +46,25 @@ function parse(raw, key) {
     if (!isObject(value) || (key === RECORDS_KEY && !validateRecords(value))) {
       throw new TypeError('Unexpected stored value.');
     }
+    if (key === REPORT_TEMPLATE_KEY) {
+      if (Number.isSafeInteger(value.version) && value.version !== REPORT_TEMPLATE_VERSION) {
+        throw new StorageError('unsupported-template-version', 'The stored report template version is unsupported.');
+      }
+      if (value.version !== REPORT_TEMPLATE_VERSION || Object.keys(value).length !== 2 ||
+          !Object.hasOwn(value, 'template') ||
+          (value.template !== null && analyzeReportTemplate(value.template).error)) {
+        throw new TypeError('Unexpected report template.');
+      }
+    }
     return value;
   } catch (cause) {
+    if (cause instanceof StorageError) throw cause;
     throw new StorageError('invalid-data', 'Stored data could not be validated.', cause);
   }
+}
+
+function emptyValue(key) {
+  return key === REPORT_TEMPLATE_KEY ? { version: REPORT_TEMPLATE_VERSION, template: null } : {};
 }
 
 export function createStorage({
@@ -66,7 +86,7 @@ export function createStorage({
   function snapshot(key, raw) {
     const result = {
       status: raw === null ? 'missing' : 'loaded',
-      value: raw === null ? {} : parse(raw, key),
+      value: raw === null ? emptyValue(key) : parse(raw, key),
     };
     snapshots.set(result, { key, raw });
     return result;
@@ -137,6 +157,12 @@ export function createStorage({
 
   return {
     loadRecords: () => snapshot(RECORDS_KEY, readRaw(RECORDS_KEY)),
+    loadReportTemplate: () => snapshot(REPORT_TEMPLATE_KEY, readRaw(REPORT_TEMPLATE_KEY)),
+    saveReportTemplate: (base, template) => save(REPORT_TEMPLATE_KEY, base, {
+      version: REPORT_TEMPLATE_VERSION,
+      template,
+    }),
+    resetReportTemplate: base => save(REPORT_TEMPLATE_KEY, base, emptyValue(REPORT_TEMPLATE_KEY)),
     loadSettings: () => snapshot(SETTINGS_KEY, readRaw(SETTINGS_KEY)),
     saveRecords: (base, records) => save(RECORDS_KEY, base, records),
     saveSettings: (base, settings) => save(SETTINGS_KEY, base, settings),

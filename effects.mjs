@@ -12,6 +12,8 @@ export function createEffects({ document, getSettings, reduced }) {
   const byChannel = new Map();
   const transient = new Set();
   let clearNavigationExit;
+  let metallicFadeId = 0;
+  let metallicSlideId = 0;
 
   const enabled = () => getSettings().motion && !reduced() && !document.hidden;
   const ms = key => duration(timing[key], getSettings().speed);
@@ -34,10 +36,10 @@ export function createEffects({ document, getSettings, reduced }) {
     }
   }
 
-  function withTransient(node, parent, frames, options, channel) {
+  function withTransient(node, parent, frames, options, channel, target = node) {
     parent.append(node);
     transient.add(node);
-    const animation = animate(node, frames, options, channel);
+    const animation = animate(target, frames, options, channel);
     const remove = () => { node.remove(); transient.delete(node); };
     if (animation) animation.finished.then(remove, remove);
     else remove();
@@ -67,12 +69,24 @@ export function createEffects({ document, getSettings, reduced }) {
 
   function count(button, number, panel, delta) {
     if (!enabled()) return;
-    animate(number, [
-      { transform: 'translateY(' + (delta > 0 ? '.45em' : '-.45em') + ')', opacity: .45 },
+    const metallicSlide = getSettings().countStyle === 'metallic' && getSettings().palette !== 'contrast';
+    const slide = animate(number, [
+      // Keep the established position/time curve, but do not dim the
+      // metallic face while its clipped gradient is being composited.
+      { transform: 'translateY(' + (delta > 0 ? '.45em' : '-.45em') + ')', opacity: metallicSlide ? 1 : .45 },
       { transform: 'translateY(0)', opacity: 1 },
     ], { duration: ms('slide'), easing: 'cubic-bezier(.15,.75,.25,1)' }, number);
+    if (metallicSlide) {
+      const marker = String(++metallicSlideId);
+      number.setAttribute('data-metallic-slide', marker);
+      const clear = () => {
+        if (number.getAttribute('data-metallic-slide') === marker) number.removeAttribute('data-metallic-slide');
+      };
+      slide?.finished.then(clear, clear);
+    } else number.removeAttribute('data-metallic-slide');
     const face = panel.querySelector('.count-face');
-    if (getSettings().glow) animate(face, [
+    const { glow, countStyle } = getSettings();
+    if (glow && countStyle !== 'standard' && countStyle !== 'metallic') animate(face, [
       { boxShadow: '0 7px 0 var(--side), inset 0 0 20px 4px #ffffffd9' },
       { boxShadow: '0 7px 0 var(--side), inset 0 0 0 0 #ffffff00' },
     ], { duration: ms('glow') }, 'glow-' + panel.id);
@@ -87,6 +101,101 @@ export function createEffects({ document, getSettings, reduced }) {
         { transform: 'translateY(-1.35em)', opacity: 0 },
       ], { duration: ms('feedback'), easing: 'ease-out' }, 'feedback-' + button.id);
     }
+  }
+
+  function confirmation(panel, number, { confirmed, pulse, expired, interrupted }) {
+    const wasConfirmed = panel.hasAttribute('data-count-confirmed');
+    const color = 'confirmation-color-' + panel.id;
+    const glow = 'confirmation-glow-' + panel.id;
+    const sweep = 'confirmation-sweep-' + panel.id;
+    if (wasConfirmed !== confirmed) panel.toggleAttribute('data-count-confirmed', confirmed);
+    if (wasConfirmed !== confirmed || pulse || interrupted) byChannel.get(color)?.cancel();
+    if (!confirmed && (wasConfirmed || interrupted)) {
+      byChannel.get(glow)?.cancel();
+      byChannel.get(sweep)?.cancel();
+      if (wasConfirmed && expired && !interrupted) animate(number,
+        [{ color: 'var(--confirmation-ink)' }, { color: 'var(--count-ink)' }],
+        { duration: 300, easing: 'ease-out' }, color);
+    }
+    if (!pulse || !enabled() || !getSettings().glow) return;
+
+    const face = panel.querySelector('.count-face');
+    animate(face, [
+      { boxShadow: '0 7px 0 var(--side), inset 0 0 20px 4px #ffffffb3' },
+      { boxShadow: '0 7px 0 var(--side), inset 0 0 0 0 #ffffff00' },
+    ], { duration: 650 }, glow);
+
+    const overlay = document.createElement('span');
+    overlay.className = 'count-confirmation-overlay';
+    overlay.setAttribute('aria-hidden', 'true');
+    const light = document.createElement('span');
+    overlay.append(light);
+    const sweepParent = getSettings().palette === 'contrast' ? face : panel;
+    withTransient(overlay, sweepParent, [
+      { transform: 'translateX(-160%)', opacity: 0 },
+      { opacity: .72, offset: .2 },
+      { opacity: .72, offset: .8 },
+      { transform: 'translateX(320%)', opacity: 0 },
+    ], { duration: 650, easing: 'linear' }, sweep, light);
+  }
+
+  function metallic(number, { confirmed, pulse, expired, interrupted, palette = 'a', points = 4 }) {
+    const channel = 'metallic-' + number.id;
+    const previous = number.hasAttribute('data-metallic');
+    const fading = number.hasAttribute('data-metallic-fade');
+    if (!confirmed && fading && expired && !interrupted) return;
+    if (confirmed || interrupted) number.removeAttribute('data-metallic-fade');
+    if (pulse || previous !== confirmed || interrupted || (confirmed && fading)) byChannel.get(channel)?.cancel();
+
+    if (confirmed) {
+      number.setAttribute('data-metallic', palette === 'b' ? 'b' : 'a');
+      number.setAttribute('data-metallic-points', points === 6 ? '6' : '4');
+      number.toggleAttribute('data-metallic-static', Boolean(getSettings().glow));
+      if (pulse && getSettings().glow) animate(number, [
+        { '--metallic-sweep': '-115%', '--metallic-sparkle': '0%' },
+        { '--metallic-sparkle': '50%', offset: .4 },
+        { '--metallic-sweep': '185%', '--metallic-sparkle': '0%' },
+      ], { duration: 650, easing: 'linear' }, channel);
+      return;
+    }
+
+    const clear = () => {
+      number.removeAttribute('data-metallic');
+      number.removeAttribute('data-metallic-points');
+      number.removeAttribute('data-metallic-static');
+    };
+    if (previous && expired && !interrupted) {
+      const animation = animate(number, [
+        { '--metallic-strength': '100%' }, { '--metallic-strength': '0%' },
+      ], { duration: 300, easing: 'ease-out' }, channel);
+      if (animation) {
+        const marker = String(++metallicFadeId);
+        number.setAttribute('data-metallic-fade', marker);
+        const finish = () => {
+          // A newer pulse or recovery owns the same channel after replacement.
+          if (number.getAttribute('data-metallic-fade') === marker) {
+            number.removeAttribute('data-metallic-fade');
+            clear();
+          }
+        };
+        animation.finished.then(finish, finish);
+        return;
+      }
+    }
+    clear();
+  }
+
+  function clearConfirmation(panel, number) {
+    for (const channel of [
+      'confirmation-color-' + panel.id, 'confirmation-glow-' + panel.id,
+      'confirmation-sweep-' + panel.id, 'metallic-' + number.id,
+    ]) byChannel.get(channel)?.cancel();
+    panel.removeAttribute('data-count-confirmed');
+    number.removeAttribute('data-metallic');
+    number.removeAttribute('data-metallic-points');
+    number.removeAttribute('data-metallic-static');
+    number.removeAttribute('data-metallic-fade');
+    panel.querySelectorAll?.('.count-confirmation-overlay').forEach(node => node.remove());
   }
 
   function navigation(nav, selected, destination, frame, backing) {
@@ -176,5 +285,5 @@ export function createEffects({ document, getSettings, reduced }) {
     transient.clear();
   }
 
-  return { press, count, navigation, bars, mission, cancel, enabled };
+  return { press, count, confirmation, metallic, clearConfirmation, navigation, bars, mission, cancel, enabled };
 }

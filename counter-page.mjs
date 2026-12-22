@@ -1,4 +1,5 @@
-import { createCounter } from './counter.mjs';
+import { createCounter, tokyoDay } from './counter.mjs';
+import { createCountConfirmation } from './count-confirmation.mjs';
 import { createStorage } from './storage.mjs';
 import { mountRecords } from './record-page.mjs';
 import { holdPendingOperations } from './record-lock.mjs';
@@ -25,12 +26,46 @@ let counterState;
 let records;
 let report;
 let settings = defaults;
+let screen = 'counter';
+const confirmation = createCountConfirmation({
+  onChange(deadlines, savedField, change) {
+    for (const field of ['sent', 'failed']) {
+      const state = {
+        confirmed: deadlines[field] !== null,
+        pulse: field === savedField,
+        expired: change?.type === 'expired',
+        interrupted: change?.type === 'reset' || (change?.type === 'failed' && change.field === field),
+      };
+      // High contrast intentionally reuses the approved standard confirmation
+      // path; metallic gradients and glitter are not used in that mode.
+      decorate(() => {
+        if (change?.type === 'reset' || change?.type === 'palette') {
+          effects.clearConfirmation(element(field + '-up'), element(field));
+        }
+        if (settings.countStyle === 'metallic' && settings.palette !== 'contrast') {
+          effects.metallic(element(field), { ...state, palette: 'a', points: 4 });
+        } else {
+          effects.confirmation(element(field + '-up'), element(field), state);
+        }
+      });
+    }
+  },
+});
 const media = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
 const effects = createEffects({ document, getSettings: () => settings, reduced: () => media?.matches });
 const sound = createSound();
 const logNodes = new Map();
 function decorate(action) {
   try { action(); } catch { /* Visual effects never own application state. */ }
+}
+function syncConfirmation(day = tokyoDay(Date.now()), reset = false) {
+  decorate(() => confirmation.sync({
+    day,
+    style: settings.countStyle ?? 'classic',
+    palette: settings.palette ?? 'standard',
+    visible: screen === 'counter' && !document.hidden,
+    reset,
+  }));
 }
 function syncMotion() {
   element('app').setAttribute('data-motion', effects.enabled() ? 'on' : 'off');
@@ -78,6 +113,7 @@ function formatCounts({ sent, failed }) {
 }
 
 function render(state) {
+  if (counterState?.day !== state.day) syncConfirmation(state.day);
   counterState = state;
   const { day, mode, shown, saved, pending, problem, preview } = state;
   element('day').dateTime = day;
@@ -134,6 +170,11 @@ let newRecordsConfirmed = false;
 const store = createStorage({ canCreateRecords: () => newRecordsConfirmed });
 const counter = createCounter({
   store, render, holdPending: () => holdPendingOperations(navigator.locks),
+  onOperation(operation) {
+    if (operation.outcome === 'accepted') syncConfirmation(operation.day);
+    else syncConfirmation();
+    confirmation.operation(operation);
+  },
 });
 records = mountRecords({
   store, counter, getCounterState: () => counterState, isWritable: () => writable, log, managedNavigation: true,
@@ -143,9 +184,10 @@ report = mountReport({ store, getCounterState: () => counterState, log, managedN
 const config = mountConfig({
   store, log, isWritable: () => writable,
   previewSound: (kind, draft) => sound.play(kind, draft, { gesture: true }),
-  apply(next) {
+  apply(next, result) {
     if (settings.sound && !next.sound) sound.stop();
     settings = next;
+    syncConfirmation(undefined, result === 'reset');
     const app = element('app');
     app.setAttribute('data-number-font', settings.numberFont);
     app.setAttribute('data-palette', settings.palette);
@@ -155,15 +197,16 @@ const config = mountConfig({
   },
 });
 
-let screen = 'counter';
 const screens = ['counter', 'report', 'record', 'config'];
 for (const target of screens) {
   element('show-' + target).addEventListener('click', () => {
-    if (screen === target || (screen === 'config' && !config.leave())) return;
+    if (screen === target || (screen === 'config' && !config.leave()) ||
+        (screen === 'report' && !report.leave())) return;
     const backing = target === 'counter';
     decorate(effects.cancel);
     decorate(() => effects.navigation(element('main-nav'), element('show-' + target), element(target + '-view'), element('frame'), backing));
     screen = target;
+    syncConfirmation();
     void sound.play(backing ? 'return' : 'decision', settings, { gesture: true });
     for (const view of screens) element(view + '-view').hidden = view !== target;
     element('app').setAttribute('data-screen', target);
@@ -199,9 +242,13 @@ element('initialize').addEventListener('click', () => {
 element('retry').addEventListener('click', counter.retry);
 element('review').addEventListener('click', counter.reviewConflict);
 element('approve').addEventListener('click', counter.approveConflict);
-window.addEventListener('pageshow', counter.refreshDay);
+window.addEventListener('pageshow', () => {
+  counter.refreshDay();
+  syncConfirmation();
+});
 window.addEventListener('focus', () => {
   counter.refreshDay();
+  syncConfirmation();
   report.update();
 });
 window.addEventListener('storage', report.update);
@@ -209,6 +256,7 @@ document.addEventListener('visibilitychange', () => {
   syncMotion();
   if (document.hidden) sound.stop();
   counter.refreshDay();
+  syncConfirmation();
 });
 media?.addEventListener?.('change', syncMotion);
 setInterval(counter.refreshDay, 1000);

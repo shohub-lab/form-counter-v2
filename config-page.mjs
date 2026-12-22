@@ -71,7 +71,7 @@ export function mountConfig({ store, log, isWritable, apply, previewSound }) {
     try {
       const result = await saving;
       if (result) {
-        apply(config.applied);
+        apply(config.applied, result);
         const message = result === 'reset' ? '設定を初期化しました。' : '設定を保存しました。';
         log.show('config', result === 'reset' ? 'reset' : 'success', message);
         status(message);

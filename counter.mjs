@@ -22,7 +22,7 @@ function apply(records, { day, field, delta }) {
   return { ...records, [day]: next };
 }
 
-export function createCounter({ store, now = Date.now, render, holdPending }) {
+export function createCounter({ store, now = Date.now, render, holdPending, onOperation }) {
   let saved;
   let displayed = {};
   let queue = [];
@@ -45,6 +45,10 @@ export function createCounter({ store, now = Date.now, render, holdPending }) {
       shown: saved && counts(displayed, day),
       preview: previewRows,
     });
+  }
+
+  function notifyOperation(operation, outcome) {
+    try { onOperation?.({ ...operation, outcome }); } catch { /* Observers cannot interrupt counting or saving. */ }
   }
 
   function load() {
@@ -76,6 +80,7 @@ export function createCounter({ store, now = Date.now, render, holdPending }) {
         lease = undefined;
         problem = 'lock-unavailable';
         mode = 'readonly';
+        notifyOperation(queue[0], 'failed');
         publish();
         return;
       }
@@ -83,6 +88,7 @@ export function createCounter({ store, now = Date.now, render, holdPending }) {
     while (queue.length && mode === 'ready') {
       const operation = queue[0];
       const candidate = apply(saved.value, operation);
+      let outcome = candidate === saved.value ? 'unchanged' : 'saved';
       try {
         saved = await store.saveRecords(saved, candidate);
         queue.shift();
@@ -93,7 +99,9 @@ export function createCounter({ store, now = Date.now, render, holdPending }) {
       } catch (error) {
         problem = error.code ?? 'commit-unknown';
         mode = problem === 'lock-unavailable' ? 'readonly' : 'paused';
+        outcome = 'failed';
       }
+      notifyOperation(operation, outcome);
       publish();
     }
   }
@@ -118,6 +126,7 @@ export function createCounter({ store, now = Date.now, render, holdPending }) {
     }
     displayed = candidate;
     queue.push(operation);
+    notifyOperation(operation, 'accepted');
     publish();
     return run();
   }

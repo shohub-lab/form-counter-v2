@@ -1,23 +1,26 @@
 import { tokyoDay } from './counter.mjs';
 
-export function buildReport(name, { sent, failed }) {
-  const customer = name.trim();
-  if (!customer || /[\r\n\u2028\u2029]/.test(customer)) return '';
-  return [
-    'お疲れ様です。',
-    `本日は${customer}様案件${sent + failed}件(完了${sent}件、不可${failed}件)入力しました。`,
-    '明日もよろしくお願いいたします。',
-  ].join('\n');
+import { DEFAULT_REPORT_TEMPLATE, renderReportTemplate } from './report-template.mjs';
+
+export function buildReport(name, counts, template = DEFAULT_REPORT_TEMPLATE) {
+  return renderReportTemplate(template, name, counts);
+}
+
+export function readReportSnapshot(store, name, now = Date.now(), template = DEFAULT_REPORT_TEMPLATE) {
+  const day = tokyoDay(now);
+  const { status, value } = store.loadRecords();
+  const counts = value[day] ?? { sent: 0, failed: 0 };
+  return {
+    day, name, template,
+    sent: counts.sent, failed: counts.failed,
+    text: status === 'loaded' ? buildReport(name, counts, template) : '',
+    missing: status === 'missing',
+  };
 }
 
 export function readReport(store, name, now = Date.now()) {
-  const day = tokyoDay(now);
-  const { status, value } = store.loadRecords();
-  return {
-    day,
-    text: status === 'loaded' ? buildReport(name, value[day] ?? { sent: 0, failed: 0 }) : '',
-    missing: status === 'missing',
-  };
+  const { day, text, missing } = readReportSnapshot(store, name, now);
+  return { day, text, missing };
 }
 
 // Start the clipboard call within the click gesture. The plain text is supplied
